@@ -19,8 +19,12 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "meitei-mayek",
     "meetei-mayek",
@@ -36,6 +40,9 @@
     "url": "https://github.com/meiteilon/meitei-mayek.git",
     "directory": "packages/js"
   },
+  "bugs": {
+    "url": "https://github.com/meiteilon/meitei-mayek/issues"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
@@ -43,7 +50,8 @@
     "sync-spec": "node ./scripts/sync-spec.mjs",
     "build": "npm run sync-spec && tsc -p tsconfig.json",
     "typecheck": "npm run sync-spec && tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test ./tests/*.test.mjs"
+    "test": "npm run build && node --test ./tests/*.test.mjs",
+    "prepublishOnly": "npm test"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
