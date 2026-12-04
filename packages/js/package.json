@@ -1,0 +1,51 @@
+{
+  "name": "@meiteilon/meitei-mayek",
+  "version": "0.1.0",
+  "description": "Unicode Meitei Mayek script and text utilities for Meiteilon (Manipuri).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./transliterate": {
+      "types": "./dist/transliterate.d.ts",
+      "import": "./dist/transliterate.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "meitei-mayek",
+    "meetei-mayek",
+    "meiteilon",
+    "manipuri",
+    "transliteration",
+    "unicode",
+    "mni"
+  ],
+  "homepage": "https://meiteilon.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/meiteilon/meitei-mayek.git",
+    "directory": "packages/js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "sync-spec": "node ./scripts/sync-spec.mjs",
+    "build": "npm run sync-spec && tsc -p tsconfig.json",
+    "typecheck": "npm run sync-spec && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test ./tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

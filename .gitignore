@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Build outputs
+dist/
+build/
+target/
+*.tsbuildinfo
+
+# OS / Editor
+.DS_Store
+.idea/
+*.swp
