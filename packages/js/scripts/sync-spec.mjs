@@ -29,6 +29,8 @@ export interface TransliterationSpec {
   readonly description: string;
   readonly phonemes: readonly PhonemeSpec[];
   readonly numbers: Readonly<Record<string, string>>;
+  readonly anap: string;
+  readonly anapBeforeVowels: readonly string[];
   readonly apunMayek: string;
   readonly apunMayekRules: readonly (readonly [string, string])[];
 }

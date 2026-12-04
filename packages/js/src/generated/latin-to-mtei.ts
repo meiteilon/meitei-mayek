@@ -15,18 +15,20 @@ export interface TransliterationSpec {
   readonly description: string;
   readonly phonemes: readonly PhonemeSpec[];
   readonly numbers: Readonly<Record<string, string>>;
+  readonly anap: string;
+  readonly anapBeforeVowels: readonly string[];
   readonly apunMayek: string;
   readonly apunMayekRules: readonly (readonly [string, string])[];
 }
 
 export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
-  "specVersion": "0.1.0",
-  "description": "Rule-based Latin to Unicode Meitei Mayek transliteration tables.",
+  "specVersion": "0.2.0",
+  "description": "Rule-based Latin to Unicode Meitei Mayek transliteration tables (a = inherent vowel, aa = Anap).",
   "phonemes": [
     {
       "phoneme": "a",
       "isVowel": true,
-      "asVowel": "ꯥ",
+      "asVowel": "",
       "asConsonant": "ꯑ",
       "canBeLonsum": false,
       "asLonsum": ""
@@ -35,7 +37,7 @@ export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
       "phoneme": "aa",
       "isVowel": true,
       "asVowel": "ꯥ",
-      "asConsonant": "ꯑ",
+      "asConsonant": "ꯑꯥ",
       "canBeLonsum": false,
       "asLonsum": ""
     },
@@ -65,6 +67,14 @@ export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
     },
     {
       "phoneme": "ch",
+      "isVowel": false,
+      "asVowel": "",
+      "asConsonant": "ꯆ",
+      "canBeLonsum": false,
+      "asLonsum": ""
+    },
+    {
+      "phoneme": "chh",
       "isVowel": false,
       "asVowel": "",
       "asConsonant": "ꯆ",
@@ -148,8 +158,8 @@ export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
       "isVowel": true,
       "asVowel": "ꯤ",
       "asConsonant": "ꯏ",
-      "canBeLonsum": true,
-      "asLonsum": "ꯢ"
+      "canBeLonsum": false,
+      "asLonsum": ""
     },
     {
       "phoneme": "j",
@@ -272,6 +282,14 @@ export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
       "asLonsum": ""
     },
     {
+      "phoneme": "sh",
+      "isVowel": false,
+      "asVowel": "",
+      "asConsonant": "ꯁ",
+      "canBeLonsum": false,
+      "asLonsum": ""
+    },
+    {
       "phoneme": "t",
       "isVowel": false,
       "asVowel": "",
@@ -344,6 +362,14 @@ export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
       "asLonsum": ""
     },
     {
+      "phoneme": "qu",
+      "isVowel": false,
+      "asVowel": "",
+      "asConsonant": "ꯀ꯭ꯋ",
+      "canBeLonsum": false,
+      "asLonsum": ""
+    },
+    {
       "phoneme": "x",
       "isVowel": false,
       "asVowel": "",
@@ -364,6 +390,14 @@ export const LATIN_TO_MTEI_SPEC: TransliterationSpec = {
     "8": "꯸",
     "9": "꯹"
   },
+  "anap": "ꯥ",
+  "anapBeforeVowels": [
+    "i",
+    "ee",
+    "o",
+    "u",
+    "oo"
+  ],
   "apunMayek": "꯭",
   "apunMayekRules": [
     [

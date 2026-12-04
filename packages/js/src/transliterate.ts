@@ -6,6 +6,34 @@ import {
 
 export type { PhonemeSpec, TransliterationSpec };
 
+export interface TransliterateOptions {
+  /** Convert ASCII digits 0-9 to Meitei Mayek numerals (꯰-꯹). Defaults to true. */
+  convertDigits?: boolean;
+  /** Convert sentence-ending periods (.) to Cheikhei (꯫). Defaults to true. */
+  convertPeriod?: boolean;
+}
+
+function isAsciiAlpha(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= "a" && ch <= "z";
+}
+
+function isAsciiDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= "0" && ch <= "9";
+}
+
+function shouldConvertPeriod(text: string, index: number): boolean {
+  const prevChar = text[index - 1];
+  const nextChar = text[index + 1];
+  // Preserve ellipses (.. / ...) and dots followed by letters or digits (3.14, meiteilon.org).
+  if (prevChar === "." || nextChar === ".") {
+    return false;
+  }
+  if (isAsciiAlpha(nextChar) || isAsciiDigit(nextChar)) {
+    return false;
+  }
+  return true;
+}
+
 class Phoneme {
   readonly phoneme: string;
   readonly isVowel: boolean;
@@ -24,6 +52,7 @@ class Phoneme {
     canBeLonsum = false,
     asLonsum = "",
     isNumeric = false,
+    forceUnknown = false,
   ) {
     this.phoneme = phoneme;
     this.isVowel = isVowel;
@@ -33,14 +62,11 @@ class Phoneme {
     this.asLonsum = asLonsum;
     this.isNumeric = isNumeric;
 
-    if (phoneme.length <= 0) {
+    if (forceUnknown || phoneme.length <= 0) {
       this.isUnknown = true;
     } else {
-      const next = phoneme[0];
-      this.isUnknown = !(
-        (next >= "a" && next <= "z") ||
-        (next >= "0" && next <= "9")
-      );
+      const first = phoneme[0];
+      this.isUnknown = !(isAsciiAlpha(first) || isAsciiDigit(first));
     }
   }
 }
@@ -48,6 +74,7 @@ class Phoneme {
 class Mapper {
   private readonly phonemes = new Map<string, Phoneme>();
   private readonly apunMayekPhonemes = new Set<string>();
+  private readonly anapBeforeVowels: Set<string>;
 
   constructor(spec: TransliterationSpec) {
     for (const entry of spec.phonemes) {
@@ -74,6 +101,8 @@ class Mapper {
     for (const [first, second] of spec.apunMayekRules) {
       this.apunMayekPhonemes.add(`${first}-${second}`);
     }
+
+    this.anapBeforeVowels = new Set(spec.anapBeforeVowels);
   }
 
   mapToPhonemeOrNull(curr: string, next = ""): Phoneme | null {
@@ -83,12 +112,17 @@ class Mapper {
   isApunMayekPhonemesCombo(one: Phoneme, two: Phoneme): boolean {
     return this.apunMayekPhonemes.has(`${one.phoneme}-${two.phoneme}`);
   }
+
+  triggersAnapBeforeVowel(next: Phoneme): boolean {
+    return this.anapBeforeVowels.has(next.phoneme);
+  }
 }
 
 const enum CVCState {
   NONE = 0,
   CONSONANT = 1,
   VOWEL = 2,
+  NUNG = 3,
 }
 
 const enum OutputMode {
@@ -128,53 +162,105 @@ const PHI = new Phoneme("");
  */
 export class MeiteiMayekTransliterator {
   private readonly mapper: Mapper;
+  private readonly anapPhoneme: Phoneme;
   private readonly apunMayekPhoneme: Phoneme;
+  private readonly defaultOptions: Required<TransliterateOptions>;
 
-  constructor(spec: TransliterationSpec = LATIN_TO_MTEI_SPEC) {
+  constructor(
+    spec: TransliterationSpec = LATIN_TO_MTEI_SPEC,
+    defaultOptions: TransliterateOptions = {},
+  ) {
     this.mapper = new Mapper(spec);
+    this.anapPhoneme = new Phoneme(spec.anap, false, "", spec.anap);
     this.apunMayekPhoneme = new Phoneme(
       spec.apunMayek,
       false,
       "",
       spec.apunMayek,
     );
+    this.defaultOptions = {
+      convertDigits: defaultOptions.convertDigits ?? true,
+      convertPeriod: defaultOptions.convertPeriod ?? true,
+    };
   }
 
   /**
    * Transliterate Latin text into Unicode Meitei Mayek.
    */
-  transliterate(text: string): string {
+  transliterate(text: string, options?: TransliterateOptions): string {
+    const convertDigits =
+      options?.convertDigits ?? this.defaultOptions.convertDigits;
+    const convertPeriod =
+      options?.convertPeriod ?? this.defaultOptions.convertPeriod;
+
     let prev = PHI;
     const phonemes: Phoneme[] = [];
     const normalized = (text || "").toLowerCase();
 
     for (let i = 0; i < normalized.length; i++) {
       const next = normalized[i];
-      if (
-        !(
-          (next >= "a" && next <= "z") ||
-          (next >= "0" && next <= "9") ||
-          next === "."
-        )
-      ) {
-        const nextPhoneme = new Phoneme(next, false, "", next);
-        phonemes.push(nextPhoneme);
-        prev = nextPhoneme;
+
+      if (next === ".") {
+        if (convertPeriod && shouldConvertPeriod(normalized, i)) {
+          const periodPhoneme =
+            this.mapper.mapToPhonemeOrNull(".") ??
+            new Phoneme(".", false, "", ".", false, "", false, true);
+          phonemes.push(periodPhoneme);
+          prev = periodPhoneme;
+        } else {
+          const passthrough = new Phoneme(
+            next,
+            false,
+            "",
+            next,
+            false,
+            "",
+            false,
+            true,
+          );
+          phonemes.push(passthrough);
+          prev = passthrough;
+        }
         continue;
       }
 
-      const digraphPhoneme = this.mapper.mapToPhonemeOrNull(prev.phoneme, next);
-      if (digraphPhoneme === null) {
-        let nextPhoneme = this.mapper.mapToPhonemeOrNull(next);
-        if (nextPhoneme === null) {
-          nextPhoneme = new Phoneme(next, false, "", next);
-        }
-        phonemes.push(nextPhoneme);
-        prev = nextPhoneme;
+      if (isAsciiDigit(next)) {
+        const digitPhoneme = convertDigits
+          ? (this.mapper.mapToPhonemeOrNull(next) ??
+            new Phoneme(next, false, "", next, false, "", false, true))
+          : new Phoneme(next, false, "", next, false, "", false, true);
+        phonemes.push(digitPhoneme);
+        prev = digitPhoneme;
+        continue;
+      }
+
+      if (!isAsciiAlpha(next)) {
+        const passthrough = new Phoneme(
+          next,
+          false,
+          "",
+          next,
+          false,
+          "",
+          false,
+          true,
+        );
+        phonemes.push(passthrough);
+        prev = passthrough;
+        continue;
+      }
+
+      const combined = this.mapper.mapToPhonemeOrNull(prev.phoneme, next);
+      if (combined === null) {
+        const single =
+          this.mapper.mapToPhonemeOrNull(next) ??
+          new Phoneme(next, false, "", next, false, "", false, true);
+        phonemes.push(single);
+        prev = single;
       } else {
         phonemes.pop();
-        phonemes.push(digraphPhoneme);
-        prev = digraphPhoneme;
+        phonemes.push(combined);
+        prev = combined;
       }
     }
 
@@ -191,18 +277,38 @@ export class MeiteiMayekTransliterator {
       if (curr.isUnknown) {
         output.push(new PhonemeOutput(curr, OutputMode.CONSONANT));
         state = CVCState.NONE;
+        prev = new PhonemeOutput(PHI, OutputMode.CONSONANT);
+        continue;
+      }
+
+      if (curr.isNumeric) {
+        const nextOutput = new PhonemeOutput(curr, OutputMode.CONSONANT);
+        output.push(nextOutput);
+        state = CVCState.NONE;
+        prev = nextOutput;
         continue;
       }
 
       if (state === CVCState.NONE) {
         const nextOutput = new PhonemeOutput(curr, OutputMode.CONSONANT);
         output.push(nextOutput);
-        state = curr.isNumeric
-          ? CVCState.NONE
-          : curr.isVowel
-            ? CVCState.VOWEL
-            : CVCState.CONSONANT;
+        state = curr.isVowel ? CVCState.VOWEL : CVCState.CONSONANT;
         prev = nextOutput;
+      } else if (state === CVCState.NUNG) {
+        if (curr.isVowel) {
+          // A vowel after Nung flips ng back to full Mapum ꯉ and attaches the vowel sign.
+          prev.outputMode = OutputMode.CONSONANT;
+          const next = new PhonemeOutput(curr, OutputMode.VOWEL);
+          output.push(next);
+          state = CVCState.VOWEL;
+          prev = next;
+        } else {
+          // Nung closes the previous syllable; the following consonant starts a new syllable.
+          const next = new PhonemeOutput(curr, OutputMode.CONSONANT);
+          output.push(next);
+          state = CVCState.CONSONANT;
+          prev = next;
+        }
       } else if (state === CVCState.CONSONANT) {
         if (curr.isVowel) {
           const next = new PhonemeOutput(curr, OutputMode.VOWEL);
@@ -215,21 +321,25 @@ export class MeiteiMayekTransliterator {
         } else if (curr.phoneme === "ng") {
           const next = new PhonemeOutput(curr, OutputMode.VOWEL);
           output.push(next);
-          state = CVCState.VOWEL;
+          state = CVCState.NUNG;
+          prev = next;
+        } else if (this.mapper.isApunMayekPhonemesCombo(prev.phoneme, curr)) {
+          // Apun Iyek must join two full Mapum consonants, never a Lonsum final.
+          if (prev.outputMode === OutputMode.LONSUM) {
+            prev.outputMode = OutputMode.CONSONANT;
+          }
+          output.push(
+            new PhonemeOutput(this.apunMayekPhoneme, OutputMode.CONSONANT),
+          );
+          const next = new PhonemeOutput(curr, OutputMode.CONSONANT);
+          output.push(next);
+          state = CVCState.CONSONANT;
           prev = next;
         } else {
-          if (this.mapper.isApunMayekPhonemesCombo(prev.phoneme, curr)) {
-            output.push(
-              new PhonemeOutput(this.apunMayekPhoneme, OutputMode.CONSONANT),
-            );
-          }
-
           const next = new PhonemeOutput(
             curr,
-            curr.canBeLonsum
-              ? prev.outputMode !== OutputMode.LONSUM
-                ? OutputMode.LONSUM
-                : OutputMode.CONSONANT
+            curr.canBeLonsum && prev.outputMode !== OutputMode.LONSUM
+              ? OutputMode.LONSUM
               : OutputMode.CONSONANT,
           );
           output.push(next);
@@ -238,9 +348,25 @@ export class MeiteiMayekTransliterator {
         }
       } else {
         if (curr.isVowel) {
+          // Post-consonant a before i/ee/o/u/oo (ai, ao, au diphthongs) takes Anap (ꯥ).
+          if (
+            prev.phoneme.phoneme === "a" &&
+            prev.outputMode === OutputMode.VOWEL &&
+            this.mapper.triggersAnapBeforeVowel(curr)
+          ) {
+            output.push(
+              new PhonemeOutput(this.anapPhoneme, OutputMode.CONSONANT),
+            );
+          }
           const next = new PhonemeOutput(curr, OutputMode.CONSONANT);
           output.push(next);
           state = CVCState.CONSONANT;
+          prev = next;
+        } else if (curr.phoneme === "ng" && prev.phoneme.phoneme === "a") {
+          // Syllable-final -ng after inherent short a uses Nung (ꯪ).
+          const next = new PhonemeOutput(curr, OutputMode.VOWEL);
+          output.push(next);
+          state = CVCState.NUNG;
           prev = next;
         } else {
           const next = new PhonemeOutput(
@@ -264,6 +390,9 @@ const defaultTransliterator = new MeiteiMayekTransliterator();
  * Convenience helper to transliterate Latin text to Unicode Meitei Mayek
  * using the default rule table.
  */
-export function transliterate(text: string): string {
-  return defaultTransliterator.transliterate(text);
+export function transliterate(
+  text: string,
+  options?: TransliterateOptions,
+): string {
+  return defaultTransliterator.transliterate(text, options);
 }
